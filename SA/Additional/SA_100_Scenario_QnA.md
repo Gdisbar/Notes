@@ -683,3 +683,369 @@
 - **Approach:** make the debt **visible** (list and rate it); **refactor** when debt gets too high rather than continuing to build on it; keep the architecture documentation **just enough** (write for the reader — but remember a future maintainer is a reader); add conformance checks; allocate time in each iteration for architectural work; an agile architect works **top-down** (structures for the QAs) and **bottom-up** (implementation constraints) at the same time.
 - **Trade-offs:** time spent on debt reduces visible feature output now.
 - **Validate:** modifiability scenarios (cost of the next change) and defect trends.
+
+---
+
+# PART O — PATTERNS
+
+### Q67 · Choose Layers — and what goes wrong
+*A product must be portable across platforms and its parts must evolve independently.*
+
+**Answer**
+- **Concern:** modifiability and portability.
+- **Pattern:** **Layers** — groups of modules offering a cohesive set of services, with a **unidirectional allowed-to-use** relation; each layer has a public interface and hides the layer below. Steps: define the abstraction criterion, the number of levels, services per layer, interfaces, adjacent communication and error handling.
+- **Variants:** *strict* (only the next lower layer) versus **relaxed** (any lower layer — more efficient, weaker isolation).
+- **Benefits:** reuse, standardisation, dependencies kept local. **Liabilities:** cascading changes, lower efficiency, unnecessary work, difficulty choosing the right granularity.
+- **Patch with tactics:** caching and limited bypass for hot paths; conformance checks.
+- **Validate:** dependency analysis shows no upward or skipping calls.
+
+### Q68 · Process a stream of log records through reusable steps
+**Answer**
+- **Concern:** modifiability and reuse for data transformation.
+- **Pattern:** **Pipes and Filters** — **filters** consume and deliver data incrementally; **pipes** connect them; non-adjacent steps share no state. Steps: divide into stages, define the data format on each pipe, implement pipes, design filters, handle errors, build the pipeline. Variant: **tee-and-join** (a graph).
+- **Benefits:** flexibility by exchanging or recombining filters, reuse, rapid prototyping, possible parallelism, no intermediate files needed.
+- **Liabilities:** sharing state is expensive or inflexible, the efficiency gain from parallelism is often an illusion, **data-transformation overhead**, and **error handling is hard**.
+- **Choose when:** the process is a known sequence of transformations (ETL, compilers, log processing). **Not** when steps need heavy shared state.
+- **Validate:** replace one filter without touching the others.
+
+### Q69 · Speech recognition: no deterministic algorithm exists
+**Answer**
+- **Concern:** solving a problem with partial, uncertain solutions from different areas of expertise.
+- **Pattern:** **Blackboard** — independent **knowledge sources** work cooperatively on a shared **blackboard** (a central data store with a defined vocabulary), under a **control component** that decides which source acts next; knowledge sources do not call each other and have no fixed sequence.
+- **Steps:** define the problem and the solution space, the vocabulary, the knowledge sources and the control. Variants: **production system** (rules plus working memory) and **repository** (no internal control).
+- **Trade-offs:** control-component complexity, hard to test, no guarantee of a solution; good for approximate solutions assembled incrementally.
+- **Contrast:** use Pipes and Filters when the processing order is known; Blackboard when it is not.
+- **Validate:** accuracy of the recognised output; ability to add a new knowledge source.
+
+### Q70 · Distributed components must call each other without knowing locations
+**Answer**
+- **Concern:** location transparency and interoperability among distributed components.
+- **Pattern:** **Broker** — a broker registers servers, locates the receiver, forwards requests and returns results or exceptions. Components: **clients, servers, broker, client-side proxies** (make a remote object look local; hide communication and marshalling), **server-side proxies** (receive and unpack requests), and optional **bridges** (connect two brokers over different networks). Variants: direct-communication, message-passing, trader, adapter, callback.
+- **Benefits:** location transparency, changeability and extensibility, portability, interoperability between brokers, reusability.
+- **Liabilities:** restricted efficiency, **lower fault tolerance (the broker is a single point of failure)**, harder testing and debugging.
+- **Patch with tactics:** multiple copies of the broker, increase resources.
+- **Validate:** failover test and latency overhead measurement.
+
+### Q71 · One data set shown in many forms; the UI changes often
+**Answer**
+- **Concern:** modifiability of the user interface.
+- **Pattern:** **Model-View-Controller** — the **model** holds core data and functionality and is independent of output; **views** display model data (there can be many); **controllers** (one per view) translate user input into service requests. **Change propagation:** the model notifies registered views, which re-read and redraw.
+- **Benefits:** multiple synchronised views, pluggable views and controllers, exchangeable look and feel, framework potential.
+- **Liabilities:** increased complexity, excessive updates, tight coupling between view and controller and to the model, inefficient data access from the view, poor fit with some modern UI toolkits.
+- **Variant:** Document-View (merges view and controller).
+- **Validate:** add a new view without changing the model.
+
+### Q72 · A multi-window interactive system with independent, possibly concurrent parts
+**Answer**
+- **Concern:** structuring an interactive system as cooperating, semi-independent units.
+- **Pattern:** **Presentation–Abstraction–Control (PAC)** — a **hierarchy of agents**; each has a **Presentation** (user interface), **Abstraction** (data and functionality) and **Control** (communication with other agents and between presentation and abstraction). **Top-level** agent: functional core and global UI; **intermediate** agents coordinate lower ones; **bottom-level** agents are self-contained concepts.
+- **Benefits:** separation of concerns, support for change and extension, **multi-tasking** (agents can run concurrently or distributed).
+- **Liabilities:** increased complexity, a **complex control component**, limited applicability.
+- **Choose over MVC when:** the UI decomposes into independent semantic units that may be distributed or concurrent; use MVC for a conventional single-application UI.
+- **Validate:** replace or add an agent with no change to others.
+
+### Q73 · A platform needs customer-specific variants and must evolve
+**Answer**
+- **Concern:** adaptability to changing platforms and requirements; product lines.
+- **Pattern:** **Microkernel** — a **minimal core** providing atomic services (**mechanisms**), with **internal servers** extending the kernel, **external servers/"personalities"** implementing **policies**, **adapters** hiding the kernel from clients, and **clients**. The key idea is to **separate mechanism from policy**.
+- **Benefits:** portability, flexibility and extensibility, separation of policy and mechanism, scalability, reliability, transparency.
+- **Liabilities:** **performance** (communication through the kernel) and design/implementation complexity.
+- **Compare with Layers:** microkernel suits swapping whole "personalities"; layers do not.
+- **Validate:** add a new personality without touching the kernel.
+
+### Q74 · The system must change its own behaviour at run time
+**Answer**
+- **Concern:** run-time adaptability without recompiling or redeploying.
+- **Pattern:** **Reflection** — a **meta level** (metaobjects describing types, algorithms, call mechanisms) and a **base level** (application logic using them). Changes are made through the **metaobject protocol (MOP)**, which also validates them.
+- **Benefits:** no explicit source modification, changes are easy, many kinds of change supported.
+- **Liabilities:** changes at the meta level can cause damage, more components, lower efficiency, not all changes or languages are supported.
+- **Compare with Microkernel:** microkernel adapts mostly at design/deployment by plugging servers; reflection adapts at run time but is riskier and slower.
+- **Validate:** change a policy at run time under test and confirm validation catches an illegal change.
+
+### Q75 · Enterprise integration across different platforms
+**Answer**
+- **Concern:** interoperability across independently developed systems.
+- **Pattern:** **Service-Oriented Architecture** — **service providers** publish described interfaces, **consumers** use them without knowing the implementation, with **intermediaries** (enterprise service bus, registry, orchestration server). Connectors: **SOAP** (synchronous, HTTP), **REST** (request/reply over HTTP), **asynchronous messaging** (point-to-point or publish-subscribe).
+- **Benefits:** interoperability, reuse, loose coupling.
+- **Weaknesses:** complex to build, **you do not control the evolution of services**, performance overhead.
+- **Patch with tactics:** discover service, tailor interface, orchestrate; versioning policy.
+- **Validate:** a consumer works against a changed provider via the contract.
+
+### Q76 · Event notifications: Broker, Publish-Subscribe or Client-Server?
+**Answer**
+- **Concern:** choosing the interaction pattern.
+- **Publish-Subscribe:** producers announce events and consumers listen without knowing each other — **best for broadcasting to many dynamic subscribers**; weaknesses: added latency, lower scalability and predictability, **no guaranteed ordering or delivery**.
+- **Broker:** request/reply invocation of remote services with location transparency — best for distributed object calls; broker is a bottleneck/SPOF.
+- **Client-Server:** clients request from a central server — simplest, but the server is a bottleneck and single point of failure.
+- **Choice here:** publish-subscribe for notifications; combine with a reliable message layer if delivery matters.
+- **Validate:** subscriber add/remove tests; measure latency and message loss.
+
+### Q77 · Peer-to-peer or client-server? Petabyte logs: which pattern?
+**Answer**
+- **Concern:** matching pattern to problem.
+- **P2P vs client-server:** **client-server** centralises control — easier security, consistency, backup — but concentrates load and failure risk; **peer-to-peer** spreads load and removes the single point of failure, but makes **security, consistency, availability and recovery harder**.
+- **Petabyte-scale logs:** **Map-Reduce** — a stateless, parallel **map** (extract and transform) followed by a **reduce** (summarise), with data in files and an infrastructure that instantiates and monitors tasks; excellent fault tolerance and scale, but **batch** only and the problem must be restructured as map/reduce.
+- **Related:** **Shared-Data** for persistent shared state (bottleneck/SPOF risk); **Multi-Tier** to deploy groups of components on separate platforms (latency and cost).
+- **Validate:** throughput scaling and fault-tolerance tests.
+
+---
+
+# PART P — CLOUD, MULTI-TENANCY, CAP
+
+### Q78 · HDFS: what happens when the client, NameNode or DataNode fails during a write?
+**Answer**
+- **Concern:** availability of a distributed file system.
+- **Normal write:** the client buffers a block, asks the **NameNode** for three DataNodes, sends the block to the first, which **pipelines** it to the second and third; each reports completion and the client confirms.
+- **Failures:** *Client fails* — the application detects it and retries; the write is not complete until committed. *NameNode fails* — a **backup NameNode** takes over; a **log file** prevents metadata loss; DataNodes hold the true block list; the client retries. *DataNode fails* — the client or the previous node in the pipeline asks the NameNode for a different node; data is already **replicated three times**, so nothing is lost.
+- **Tactics named:** active/passive redundancy, **heartbeat** (DataNodes to NameNode), retry, exception detection, state resynchronisation.
+- **Validate:** kill each component during a write and confirm no data loss.
+
+### Q79 · Shopping cart versus order submission: which CAP choice?
+**Answer**
+- **Concern:** the **CAP theorem** — you cannot have all of consistency, availability and partition tolerance; because partitions happen, choose **consistency or availability per service**.
+- **Shopping cart → availability (AP):** always accept add-to-cart even during a partition (it generates revenue); hide errors and reconcile later; accept eventual consistency (stale or duplicate items).
+- **Order submission → consistency:** credit-card processing, shipping and reporting all use the same data, so the system must be correct — it may refuse or delay during a partition.
+- **Examples of stores:** AP — CouchDB, Cassandra; CP — MongoDB, Redis; "CA" only without partitions (a single node).
+- **Trade-offs:** unavailability of orders during a partition versus inconsistency risk in carts.
+- **Validate:** partition tests for each service.
+
+### Q80 · Deploy a GST tax-filing SaaS — single- or multi-tenant per tier?
+**Answer**
+- **Concern:** tenancy and cloud deployment options.
+- **Reasoning:** multi-tenancy cuts cost (shared help desk, a single upgrade, one version) but weakens isolation. Decide **per tier** using processing load and data confidentiality: if the web tier is light and the application tier heavy and data is **not confidential**, make web and data multi-tenant and the application tier single; if the web tier is heavy and the application light and data is **confidential**, make the data tier single-tenant. Tax data is confidential, so isolate the **data tier** (single-tenant or strongly separated) and share the web tier.
+- **Cloud option:** PaaS or IaaS with auto-scaling for deadline-day peaks; replicate across zones.
+- **Trade-offs:** isolation costs more; sharing risks leakage.
+- **Validate:** cross-tenant access tests, load test of the deadline peak.
+
+### Q81 · Risks of multi-tenancy and how to mitigate them
+**Answer**
+- **Concern:** security and quality-of-service in shared environments.
+- **Risks:** inadvertent **information sharing** (for example a shared table with an organisation-ID column and poor query discipline), **VM escape**, side-channel attacks, **denial of service** from a noisy neighbour, and **one release affecting all tenants** (downtime for everyone).
+- **Mitigations:** tenant-ID enforcement in the data-access layer, separate schema or database for sensitive tenants, strict **authentication/authorisation** per tenant, **separate entities**, resource quotas, staged releases.
+- **Benefits to weigh:** lower cost, single version, easy cross-tenant analytics.
+- **Trade-offs:** the more you isolate, the less you save.
+- **Validate:** isolation tests and noisy-neighbour load tests.
+
+### Q82 · Relational database or NoSQL for a web-scale application?
+**Answer**
+- **Concern:** matching the data store to the data and access pattern.
+- **NoSQL advantages:** scales out by sharding, fast, highly available through replication, handles semi- or unstructured data. **It omits** ACID transactions (locking), fixed schemas, joins/normalisation, and offers eventual consistency.
+- **Types:** **key-value** (fast lookups), **document** (JSON), **column-oriented** (analytics over few columns), **graph** (relationships — fraud, social), **in-memory** (ultra-low latency).
+- **Choose:** relational when transactional integrity and complex queries matter (payments, orders); NoSQL when volume, velocity and variety dominate and strict transactions are not needed. Many systems use **both**.
+- **Trade-offs:** consistency and query power versus scale and flexibility.
+- **Validate:** benchmark the main access patterns.
+
+### Q83 · IaaS, PaaS or SaaS for a new application?
+**Answer**
+- **Concern:** control versus effort.
+- **IaaS** — you control the OS, storage and deployed applications (e.g. EC2); most flexibility and most operations effort. **PaaS** — you deploy code on the provider's languages and tools (e.g. a LAMP stack); the provider manages the layers below; faster development, less control. **SaaS** — you use the provider's application; least effort and least customisation.
+- **Decision:** build a custom application quickly on standard technologies → PaaS; need OS-level or special control → IaaS; the need is commodity (email, CRM) → SaaS.
+- **Trade-offs:** lock-in, portability, cost at scale.
+- **Validate:** check that the chosen model supports the availability, security and compliance targets.
+
+### Q84 · Cloud design principles to reach scalability and resilience
+**Answer**
+- **Concern:** designing *for* the cloud.
+- **Principles (AWS):** design for **scalability**, use **disposable resources** instead of fixed servers, **automate**, **loosen coupling**, think **services not servers**, choose the **right database**, **remove single points of failure**, **optimise for cost**, use **caching**, and apply **security** at every layer.
+- **Cloud-specific realities:** with thousands of servers **failure is common**, so applications must detect and recover; auto-scaling may be too slow, so make applications **self-aware** of their resource needs; multi-tenancy raises isolation concerns.
+- **Trade-offs:** operational discipline and some added complexity versus resilience and cost efficiency.
+- **Validate:** failure-injection and scaling tests.
+
+---
+
+# PART Q — MOBILE
+
+### Q85 · Native, mobile-web or hybrid for a field-service app with poor connectivity?
+**Answer**
+- **Concern:** performance, device access and offline capability versus cost and reach.
+- **Native** (iOS/Android) — best performance and user experience, full device features, works offline well; but one code base per platform and specialist skills. **Mobile web/PWA** — a single code base and no installation, but slower, limited hardware access and weaker offline behaviour. **Hybrid** — a web app inside a native shell with cross-platform tools; shared code and hardware access, performance and UX in between.
+- **Decision here:** poor connectivity and device features (camera, GPS) → **native**, or **hybrid** if speed of delivery and one team matter more. Pair with **store locally, sync later**.
+- **Trade-offs:** cost of multiple code bases versus capability.
+- **Validate:** field trial under poor connectivity.
+
+### Q86 · Courier delivery app: identify the Android components
+*A delivery person views packages to deliver, marks them delivered, and the central server must be informed.*
+
+**Answer**
+- **Concern:** mapping responsibilities to Android building blocks.
+- **Components:** an **Activity** for the package-list and mark-delivered screens; a **content provider** over a local **SQLite** database for the data; a **Service** running in the background to send updates; a REST call to the **central server**; optionally a **broadcast receiver** to react to connectivity changes.
+- **Flow:** the activity reads and writes through the content provider; the service reads pending updates and sends them; on success the records are marked synchronised.
+- **Trade-offs:** local storage means conflict handling and security of data at rest.
+- **Validate:** simulate loss of connectivity and confirm no update is lost.
+
+### Q87 · Design for intermittent connectivity (offline-first)
+**Answer**
+- **Concern:** availability and usability on unreliable networks.
+- **Scenario (QAS):** "A user enters data while offline (no connectivity); the data is stored locally and synchronised within 30 seconds of reconnection, with no loss."
+- **Tactics:** **store locally, sync later** (a local database such as SQLite and a background service calling REST APIs), queue operations, retry with back-off, versioning or timestamps for **conflict resolution**, small payloads for limited bandwidth.
+- **Trade-offs:** conflict handling complexity, data security on the device, battery use.
+- **Validate:** automated offline/online switching tests with conflicting edits.
+
+### Q88 · Emergency alert on a health-monitoring app (high pulse)
+**Answer**
+- **Concern:** timely reaction to an event, with reliability and usability.
+- **Design:** a **broadcast receiver** reacts to the high-pulse event; it starts a **service** that raises the alarm, plays a recorded message and calls the doctor; a **content provider** supplies the doctor's contact details; the **activity** shows the status.
+- **Tactics:** *detect* (condition monitoring on the pulse threshold), *react* (inform actors), *recover* (retry the call or message), and **responsive** UI for different screens; keep code compact and layers few for performance.
+- **Trade-offs:** battery use versus polling frequency; false alarms versus missed alerts — the threshold is a sensitivity point.
+- **Validate:** end-to-end test of time from event to call.
+
+---
+
+# PART R — BIG DATA AND NoSQL
+
+### Q89 · Average time users spend on each page, across 100 million click events
+**Answer**
+- **Concern:** processing very large data in parallel — a **Map-Reduce** problem.
+- **Design:** the data sits in **HDFS** (blocks replicated three times). Each node runs a **map** that emits, per page, ⟨page, (average time, number of users)⟩ for its local data; the **reduce** step combines them into a **weighted average** — Σ(average × count) ÷ Σ(count). Using a simple average of averages would be wrong when node sizes differ.
+- **Properties:** executes in parallel, low latency per node, high availability through replication, cheap and fault-tolerant for batch jobs (for example nightly).
+- **Trade-offs:** batch only (not real-time); the problem must be expressed as map and reduce.
+- **Validate:** compare with a small sample computed directly.
+
+### Q90 · Real-time fraud detection: MapReduce, Spark, or streaming?
+**Answer**
+- **Concern:** latency requirement.
+- **Reasoning:** classic MapReduce is **disk-based** and batch-oriented, so it is too slow for seconds-level decisions. **Spark** is **in-memory** cluster computing — much faster for iterative and near-real-time analytics. **Stream processing** (Storm or similar, fed by a **Kafka** publish-subscribe queue) handles events as they arrive, with the lowest latency.
+- **Choice:** streaming or Spark for the live fraud check; keep MapReduce for cheap nightly historical analysis.
+- **Trade-offs:** stream processing is memory-intensive and needs careful state management and checkpoints; more complex to operate.
+- **Validate:** end-to-end detection latency under peak event rate.
+
+### Q91 · Pick the NoSQL type for each need
+*(a) a phone-directory-style lookup, (b) customer profiles as nested JSON, (c) average electricity use per region over millions of readings, (d) detecting fraud rings through relationships, (e) ad response in microseconds.*
+
+**Answer**
+- (a) **Key-value** store — direct lookup by key (also stock prices).
+- (b) **Document** store — flexible JSON documents.
+- (c) **Column-oriented** store — read only the columns needed for the aggregate.
+- (d) **Graph** database — nodes and edges with properties make relationships fast to traverse.
+- (e) **In-memory** store — response-time-critical workloads (telecom, mobile ads).
+- **Common trade-offs:** none offers full ACID transactions or joins; in-memory is volatile and costly; choose by the **access pattern**.
+- **Validate:** benchmark the main queries.
+
+### Q92 · Is Hadoop the right tool?
+**Answer**
+- **Concern:** matching the platform to the workload.
+- **Use Hadoop for:** large-scale **batch analytics**, log processing, search, text/image/audio processing, recommendation pre-computation, data retention on commodity hardware.
+- **Do not use for:** low-latency or near-real-time access, many small files (NameNode metadata overhead), or workloads needing transactions.
+- **Alternatives:** Spark (in-memory), stream processing, MPP SQL engines for interactive structured analytics.
+- **Trade-offs:** cost and fault tolerance versus latency.
+- **Validate:** compare required latency with the platform's batch characteristics.
+
+---
+
+# PART S — SECURITY TECHNOLOGIES
+
+### Q93 · Millions of users, fast credential lookups, and role-based access
+**Answer**
+- **Concern:** performance and manageability of authentication and authorisation at scale.
+- **Design:** an **LDAP** directory optimised for **read-mostly** lookups of a single piece of information (user validation) offloads the application and databases; **IAM** manages roles, groups, authentication, authorisation and compliance; **OpenID/OAuth** for external identities and delegated access.
+- **Trade-offs:** LDAP is not suited to frequently updated data; the directory is a critical dependency — replicate it; central identity increases the impact of a breach.
+- **Validate:** lookup latency under peak login load; failover test for the directory.
+
+### Q94 · Which technology solves which security need?
+**Answer**
+- **Encrypt the channel and prove the server's identity** → **TLS/SSL** (certificates, shared symmetric session key).
+- **Let users sign in with an existing identity** → **OpenID** (authentication).
+- **Let an app access a user's data in another site without sharing the password** → **OAuth** (authorisation by token).
+- **Fast directory lookups of users** → **LDAP**.
+- **Roles, groups and compliance management** → **IAM**.
+- **Protect the internal network from the internet** → **firewall plus DMZ**.
+- **Support debugging and audit** → **logging** (logging is expensive, so log what matters).
+- **Trade-off to state:** every layer costs performance or convenience; use them together for defence in depth.
+
+---
+
+# PART T — MACHINE LEARNING
+
+### Q95 · Architecture for classifying insurance-claim images
+**Answer**
+- **Concern:** scalable, event-driven use of an ML model.
+- **Flow:** an uploaded image is **stored**; the storage event **triggers** a function; it calls an **ML service**; the result and the image metadata are **stored**; a **notification** goes to the claims system or the adjuster; a workflow engine continues the claim.
+- **ML steps to mention:** identify the problem and benefit, identify the **features** (needs domain knowledge), choose the model type (**supervised** classification with labelled images), **train–test–validate**, then iterate. Supervised learning uses labelled data; unsupervised finds structure in unlabelled data; reinforcement learns from interaction.
+- **Trade-offs:** model accuracy versus cost; low-confidence cases need human review; privacy of customer images.
+- **Validate:** accuracy on held-out data and end-to-end processing time.
+
+---
+
+# PART U — MANAGEMENT AND GOVERNANCE
+
+### Q96 · The top-down schedule and the architects' bottom-up schedule disagree
+**Answer**
+- **Concern:** project planning realism.
+- **Process:** the initial **top-down** plan (from management's budget and rough sizing, for example ~150 components × a fixed design time) is made quickly to convince management — it is **inherently inaccurate**. After the architecture team forms, each lead architect estimates their subsystem **bottom-up**, which is more accurate. The two are **reconciled**, and the result becomes the basis of the software development plan.
+- **Behaviour:** the project manager and architect negotiate scope, schedule and quality openly; document assumptions.
+- **Trade-offs:** an optimistic plan wins approval but risks overrun; a realistic plan may be challenged.
+- **Validate:** track schedule deviation against the reconciled plan.
+
+### Q97 · The project manager and the architect are in conflict; scope keeps growing
+**Answer**
+- **Concern:** the **PM–architect relationship**, said to be the most important on the project.
+- **Approach:** respect each other's sphere — the architect trades quality attributes against each other, the PM trades **features, schedule and quality**; coordinate regularly; resist **scope creep** with a **change-control board**, accepting that this slows change but protects the plan. Keep **governance** in view: controls over architectural components and activities, compliance with standards and regulation, the processes to manage them, and accountability to stakeholders. Track global metrics (size, schedule deviation, productivity, defects).
+- **Trade-offs:** control versus responsiveness to change; incremental delivery (planning, development, test-and-repair overlapping) helps absorb change.
+- **Validate:** frequency of unplanned scope changes and their impact.
+
+---
+
+# PART V — CBAM (ECONOMICS)
+
+### Q98 · Rank architectural strategies by value for cost (with numbers)
+*Two scenarios: S1 (weight 1.0, current utility 40) and S2 (weight 0.6, current utility 50). Strategy A costs 40, expected utilities S1 = 80, S2 = 60. Strategy B costs 20: S1 = 60, S2 = 50. Strategy C costs 80: S1 = 90, S2 = 90. Budget 60.*
+
+**Answer**
+- **Formulas:** per-scenario benefit **b = U_expected − U_current**; total benefit **B = Σ (b × scenario weight)**; **VFC = B ÷ Cost**.
+- **A:** b(S1) = 40, b(S2) = 10 → B = 40×1.0 + 10×0.6 = **46** → VFC = 46/40 = **1.15**.
+- **B:** b(S1) = 20, b(S2) = 0 → B = **20** → VFC = 20/20 = **1.00**.
+- **C:** b(S1) = 50, b(S2) = 40 → B = 50 + 24 = **74** → VFC = 74/80 = **0.925**.
+- **Ranking:** A, B, C. Choose strategies in rank order until the budget is used: A (40) + B (20) = 60 → total benefit 66. C has the biggest benefit but the worst value for cost and does not fit the budget.
+- **Check:** step 9 of CBAM — confirm with intuition and the business goals; strategies may interact.
+
+### Q99 · Explain the CBAM steps and the utility-response curve
+**Answer**
+- **Concern:** choosing strategies economically rather than by gut feel.
+- **Utility-response curve:** for a scenario, plot the **utility** (value to the stakeholder) against the **response level** (for example latency); levels are the worst, current, desired and best cases; utility of an expected level is **interpolated** from the curve.
+- **Nine steps:** (1) collate scenarios (keep roughly the top third); (2) refine them with worst/current/desired/best response levels; (3) **prioritise by votes** (each stakeholder gets 100 votes; keep about the top half; the top scenario gets weight 1.0); (4) assign **utility** to the four levels; (5) map strategies to the response levels they will achieve; (6) **interpolate** the utility of those levels; (7) calculate the **total benefit**; (8) add **cost** and calculate **VFC**, choosing strategies in rank order until the budget or schedule is used; (9) **confirm with intuition**.
+- **Trade-offs:** results depend on stakeholder judgement (subjective); iterate if they disagree with business goals.
+- **Validate:** the ranking is consistent with the stakeholders' priorities.
+
+### Q100 · A strategy helps one scenario but hurts another; what then?
+*Strategy D costs 30: it raises S1 from 40 to 70 (weight 1.0) but lowers S2 from 50 to 30 (weight 0.6).*
+
+**Answer**
+- **Concern:** strategies affect **several** quality attributes, sometimes negatively.
+- **Calculation:** b(S1) = +30 → 30 × 1.0 = +30; b(S2) = −20 → −20 × 0.6 = **−12**. Total benefit B = 30 − 12 = **18**; VFC = 18/30 = **0.60** — low.
+- **Insight:** negative benefits must be **subtracted**; ignoring them overstates the value. Compare D with alternatives, or modify D (add a tactic that protects S2) and re-evaluate.
+- **Also note:** the strategies may overlap or depend on one another, and costs are uncertain — use the step-9 intuition check.
+- **Validate:** recompute with the modified strategy and confirm the ranking.
+
+---
+
+# APPENDIX — MUST-KNOW LISTS (for closed-book recall)
+
+**Seven design-decision categories:** allocation of responsibilities · coordination model · data model · management of resources · mapping among architectural elements · binding time · choice of technology.
+
+**QAS parts:** source · stimulus · environment · artifact · response · response measure.
+
+**Tactics by attribute**
+
+| Attribute | Categories and tactics |
+|---|---|
+| **Availability** | *Detect:* ping/echo, monitor, heartbeat, timestamp, sanity checking, condition monitoring, voting, exception detection, self-test. *Recover (prepare and repair):* active redundancy, passive redundancy, spare, exception handling, rollback, software upgrade, retry, ignore faulty behaviour, degradation, reconfiguration. *Reintroduce:* shadow, state resynchronisation, escalating restart, non-stop forwarding. *Prevent:* removal from service, transactions, predictive model, exception prevention, increase competence set. |
+| **Performance** | *Control demand:* manage sampling rate, limit event response, prioritise events, reduce overhead, bound execution times, increase resource efficiency. *Manage resources:* increase resources, increase concurrency, multiple copies of computations, multiple copies of data, bound queue sizes, schedule resources. |
+| **Security** | *Detect:* intrusion, service denial, verify message integrity, message delay. *Resist:* identify actors, authenticate, authorise, limit access, limit exposure, encrypt data, separate entities, change default settings. *React:* revoke access, lock computer, inform actors. *Recover:* restore (availability tactics) + audit. |
+| **Modifiability** | *Reduce module size:* split module. *Increase cohesion:* semantic coherence. *Reduce coupling:* encapsulate, use an intermediary, restrict dependencies, refactor, abstract common services. *Defer binding.* |
+| **Interoperability** | *Locate:* discover service. *Manage interfaces:* orchestrate, tailor interface. |
+| **Testability** | *Control and observe state:* specialised interfaces, record/playback, localise state storage, abstract data sources, sandbox, executable assertions. *Limit complexity:* limit structural complexity, limit non-determinism. |
+| **Usability** | *User initiative:* cancel, undo, pause/resume, aggregate. *System initiative:* task model, user model, system model. |
+
+**Structure categories:** module (decomposition, uses, layers, class) · component-and-connector (client-server, process, concurrency, shared data) · allocation (deployment, implementation, work assignment).
+
+**4+1 views:** Logical · Process · Development · Physical · + Scenarios.
+
+**ATAM outputs:** architecture presentation · business goals · prioritised scenarios · risks and non-risks · risk themes · decisions mapped to requirements · sensitivity points · trade-off points.
+
+**Pattern one-liners:** Layers (unidirectional services) · Pipes & Filters (stream of transformations) · Blackboard (cooperating experts, no fixed algorithm) · Broker (location transparency) · MVC (model, views, controllers) · PAC (hierarchy of agents) · Microkernel (mechanism vs policy) · Reflection (meta level, MOP) · SOA (published services) · Client-Server · Peer-to-Peer · Publish-Subscribe · Shared-Data · Map-Reduce · Multi-Tier.
+
+**CAP:** consistency, availability, partition tolerance — choose C or A per service. **CBAM:** b = U_expected − U_current; B = Σ b × weight; VFC = B ÷ Cost.
+
+**Availability numbers:** 99.9% ≈ 8.8 h/yr · 99.99% ≈ 53 min/yr · 99.999% ≈ 5 min/yr.
+
+**Answer-closing sentence:** *"I chose X because it gives … at the cost of …; it would be wrong if …; I would validate it with …".*
